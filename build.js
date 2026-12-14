@@ -13,10 +13,15 @@ const build = ({
   const distManifestPath = pathModule.join(distDir, "appsscript.json");
 
   fsModule.mkdirSync(distDir, { recursive: true });
-  const source = fsModule.readFileSync(srcPath, "utf8");
-  const compiled = source
-    .replace(/^export\s+/gm, "")
-    .replace(/^export\s*\{[^}]*\};?\s*$/gm, "");
+  const presentationPath = pathModule.join(rootDir, "src", "calendarPresentation.js");
+  // Bundle the two source modules as one Apps Script file; global
+  // doGet/setup entry points are still declared by Code.js.
+  const compiled = [presentationPath, srcPath]
+    .map((file) => fsModule.readFileSync(file, "utf8")
+      .replace(/^import [^\n]+\n/gm, "")
+      .replace(/^export \{[^}]+\};\n/gm, "")
+      .replace(/^export /gm, ""))
+    .join("\n");
   fsModule.writeFileSync(distPath, compiled);
   fsModule.copyFileSync(appsscriptPath, distManifestPath);
 };
