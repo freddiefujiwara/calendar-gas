@@ -312,7 +312,7 @@ describe('statusboard summary', () => {
     expect(summary()).toEqual({ ok: false });
   });
 
-  it('returns the next event and tomorrow\u2019s events with titles', () => {
+  it('returns today\u2019s and tomorrow\u2019s events with titles', () => {
     calendars['dummy-main@example.com'] = {
       getEvents: () => [
         makeEvent({ title: 'Dummy afternoon', start: on('2030-01-02', '15:00'), end: on('2030-01-02', '16:00') }),
@@ -326,18 +326,22 @@ describe('statusboard summary', () => {
     };
     expect(summary()).toEqual({
       ok: true,
-      next: { start: '2030-01-01T10:00:00+09:00', title: 'Dummy meeting' },
+      today: [
+        { start: '2030-01-01T10:00:00+09:00', title: 'Dummy meeting' },
+      ],
       tomorrow: [
         { start: '2030-01-02T09:00:00+09:00', title: 'Dummy family plan' },
         { start: '2030-01-02T15:00:00+09:00', title: 'Dummy afternoon' },
       ],
+      next: { start: '2030-01-01T10:00:00+09:00', title: 'Dummy meeting' },
       asOf: '2030-01-01T09:00:00+09:00',
     });
   });
 
-  it('returns next:null and an empty tomorrow when nothing is coming up', () => {
+  it('returns empty today/tomorrow and next:null when nothing is coming up', () => {
     expect(summary()).toEqual({
-      ok: true, next: null, tomorrow: [], asOf: '2030-01-01T09:00:00+09:00',
+      ok: true, today: [], tomorrow: [], next: null,
+      asOf: '2030-01-01T09:00:00+09:00',
     });
   });
 
@@ -395,6 +399,9 @@ describe('statusboard summary', () => {
         makeEvent({ title: 'Dummy day after', start: on('2030-01-03', '00:00'), end: on('2030-01-03', '00:30') }),
       ],
     };
+    expect(summary().today).toEqual([
+      { start: '2030-01-01T23:00:00+09:00', title: 'Dummy late today' },
+    ]);
     expect(summary().tomorrow).toEqual([
       { start: '2030-01-02T00:00:00+09:00', title: 'Dummy midnight' },
     ]);

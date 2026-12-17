@@ -49,14 +49,17 @@ export { buildRss_, buildStatusboardSummary_, formatJstIso_, summarizeEvents_ };
  * Statusboard summary (for the owner's StatusBoard widget):
  *   GET ?action=statusboard_summary&token=<STATUSBOARD_TOKEN>
  *     -> {"ok":true,
- *         "next":{"start":"2030-01-01T10:00:00+09:00","title":"..."}
- *                | null,
+ *         "today":[{"start":"2030-01-01T10:00:00+09:00","title":"..."}],
  *         "tomorrow":[{"start":"...","title":"..."}],
+ *         "next":{"start":"...","title":"..."} | null,
  *         "asOf":"2030-01-01T09:00:00+09:00"}
- * "next" is the earliest kept event starting after now, looking
- * through the next 7 days (the same horizon as the RSS feed);
- * "tomorrow" lists the kept events starting tomorrow (Asia/Tokyo),
- * earliest first. Timestamps are ISO 8601 with the +09:00 offset.
+ * "today" and "tomorrow" list the kept events starting on those
+ * Asia/Tokyo calendar days, earliest first; the widget shows the
+ * upcoming ones (starting at or after now) across both days,
+ * nearest first. "next" is the earliest kept event starting after
+ * now, looking through the next 7 days (the same horizon as the
+ * RSS feed), kept for compatibility. Timestamps are ISO 8601 with
+ * the +09:00 offset.
  * Like the feed, this response carries event titles, so it has its
  * own STATUSBOARD_TOKEN, separate from API_TOKEN and RSS_TOKEN, and
  * refuses every request while the property is unset or the token
@@ -228,8 +231,9 @@ function serveRss_(params) {
 }
 
 // --- Statusboard summary ---
-// "next" looks through the next 7 days, the same horizon as the RSS
-// feed; "tomorrow" is the next Asia/Tokyo calendar day.
+// "today"/"tomorrow" are the current and next Asia/Tokyo calendar
+// days; "next" looks through the next 7 days, the same horizon as
+// the RSS feed.
 const STATUSBOARD_DAYS_AHEAD_ = 7;
 // Serves action=statusboard_summary. The token check comes first and
 // fails closed: an unset STATUSBOARD_TOKEN refuses every request,
@@ -259,7 +263,7 @@ function serveStatusboardSummary_(params) {
   ];
   return createJsonResponse_({
     ok: true,
-    ...buildStatusboardSummary_(events, now, tomorrowStart, tomorrowEnd, windowEnd),
+    ...buildStatusboardSummary_(events, now, windowStart, tomorrowStart, tomorrowEnd, windowEnd),
   });
 }
 
