@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as Code from '../src/Code.js';
 
 // All fixtures are dummy data: fake calendar ids, generic titles and a
@@ -61,6 +61,7 @@ beforeEach(() => {
   props = {
     API_TOKEN: 'test-token',
     RSS_TOKEN: 'test-rss-token',
+    STATUSBOARD_TOKEN: 'test-statusboard-token',
     MAIN_CALENDAR_ID: 'dummy-main@example.com',
     FAMILY_CALENDAR_ID: 'dummy-family@example.com',
     EXCLUDE_WORDS: 'NGWORD',
@@ -276,5 +277,137 @@ describe('schedule RSS', () => {
     const xml = rss();
     expect(xml).toContain('<title>No description API</title>');
     expect(xml).toContain('11月24日（火） 10:00–11:00 / main');
+  });
+});
+
+describe('statusboard summary', () => {
+  // Dummy fixtures only: "now" is pinned to a made-up 2030 morning
+  // (Asia/Tokyo), so today is 2030-01-01 and tomorrow is 2030-01-02.
+  const summary = (token = 'test-statusboard-token') =>
+    callGet({ action: 'statusboard_summary', token });
+  const on = (date, hhmm) => `${date}T${hhmm}:00+09:00`;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(on('2030-01-01', '09:00')));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('refuses with {ok:false} only when the token is unset or mismatches', () => {
+    delete props.STATUSBOARD_TOKEN;
+    expect(summary()).toEqual({ ok: false });
+    props.STATUSBOARD_TOKEN = 'test-statusboard-token';
+    expect(summary('wrong')).toEqual({ ok: false });
+    expect(callGet({ action: 'statusboard_summary' })).toEqual({ ok: false });
+    // The digest and RSS tokens do not open this action.
+    expect(summary('test-token')).toEqual({ ok: false });
+    expect(summary('test-rss-token')).toEqual({ ok: false });
+  });
+
+  it('refuses with {ok:false} only when calendar ids are unset', () => {
+    delete props.MAIN_CALENDAR_ID;
+    expect(summary()).toEqual({ ok: false });
+  });
+
+  it('returns the next event and tomorrow\u2019s events with titles', () => {
+    calendars['dummy-main@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy afternoon', start: on('2030-01-02', '15:00'), end: on('2030-01-02', '16:00') }),
+        makeEvent({ title: 'Dummy meeting', start: on('2030-01-01', '10:00'), end: on('2030-01-01', '11:00') }),
+      ],
+    };
+    calendars['dummy-family@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy family plan', start: on('2030-01-02', '09:00'), end: on('2030-01-02', '10:00') }),
+      ],
+    };
+    expect(summary()).toEqual({
+      ok: true,
+      next: { start: '2030-01-01T10:00:00+09:00', title: 'Dummy meeting' },
+      tomorrow: [
+        { start: '2030-01-02T09:00:00+09:00', title: 'Dummy family plan' },
+        { start: '2030-01-02T15:00:00+09:00', title: 'Dummy afternoon' },
+      ],
+      asOf: '2030-01-01T09:00:00+09:00',
+    });
+  });
+
+  it('returns next:null and an empty tomorrow when nothing is coming up', () => {
+    expect(summary()).toEqual({
+      ok: true, next: null, tomorrow: [], asOf: '2030-01-01T09:00:00+09:00',
+    });
+  });
+
+  it('skips past and already-started events when picking next', () => {
+    calendars['dummy-main@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy past', start: on('2030-01-01', '07:00'), end: on('2030-01-01', '08:00') }),
+        makeEvent({ title: 'Dummy ongoing', start: on('2030-01-01', '08:30'), end: on('2030-01-01', '09:30') }),
+        makeEvent({ title: 'Dummy tomorrow', start: on('2030-01-02', '09:00'), end: on('2030-01-02', '10:00') }),
+      ],
+    };
+    expect(summary().next).toEqual({ start: '2030-01-02T09:00:00+09:00', title: 'Dummy tomorrow' });
+  });
+
+  it('looks through the next 7 days for next, not beyond', () => {
+    calendars['dummy-main@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy day eight', start: on('2030-01-09', '10:00'), end: on('2030-01-09', '11:00') }),
+      ],
+    };
+    expect(summary().next).toBe(null);
+    calendars['dummy-main@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy day seven', start: on('2030-01-08', '10:00'), end: on('2030-01-08', '11:00') }),
+      ],
+    };
+    expect(summary().next).toEqual({ start: '2030-01-08T10:00:00+09:00', title: 'Dummy day seven' });
+  });
+
+  it('drops declined, all-day and excluded family events', () => {
+    calendars['dummy-main@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy declined', start: on('2030-01-01', '10:00'), end: on('2030-01-01', '11:00'), status: 'NO' }),
+        makeEvent({ title: 'Dummy holiday', start: on('2030-01-02', '00:00'), end: on('2030-01-03', '00:00'), allDay: true }),
+        // EXCLUDE_WORDS applies to the family calendar only.
+        makeEvent({ title: 'NGWORD on main', start: on('2030-01-01', '12:00'), end: on('2030-01-01', '13:00') }),
+      ],
+    };
+    calendars['dummy-family@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'NGWORD event', start: on('2030-01-01', '11:00'), end: on('2030-01-01', '12:00') }),
+        makeEvent({ title: 'NGWORD tomorrow', start: on('2030-01-02', '09:00'), end: on('2030-01-02', '10:00') }),
+      ],
+    };
+    const res = summary();
+    expect(res.next).toEqual({ start: '2030-01-01T12:00:00+09:00', title: 'NGWORD on main' });
+    expect(res.tomorrow).toEqual([]);
+  });
+
+  it('bounds tomorrow to the next Asia/Tokyo calendar day', () => {
+    calendars['dummy-main@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy late today', start: on('2030-01-01', '23:00'), end: on('2030-01-01', '23:30') }),
+        makeEvent({ title: 'Dummy midnight', start: on('2030-01-02', '00:00'), end: on('2030-01-02', '00:30') }),
+        makeEvent({ title: 'Dummy day after', start: on('2030-01-03', '00:00'), end: on('2030-01-03', '00:30') }),
+      ],
+    };
+    expect(summary().tomorrow).toEqual([
+      { start: '2030-01-02T00:00:00+09:00', title: 'Dummy midnight' },
+    ]);
+  });
+});
+
+describe('setup', () => {
+  it('generates STATUSBOARD_TOKEN without overwriting existing tokens', () => {
+    delete props.STATUSBOARD_TOKEN;
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    Code.setup();
+    expect(props.STATUSBOARD_TOKEN).toBeTruthy();
+    expect(props.API_TOKEN).toBe('test-token');
+    expect(props.RSS_TOKEN).toBe('test-rss-token');
   });
 });

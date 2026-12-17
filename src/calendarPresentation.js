@@ -1,4 +1,5 @@
-// Pure calendar digest projection and schedule RSS serialization.
+// Pure calendar digest projection, schedule RSS serialization and
+// statusboard summary projection.
 
 export function summarizeEvents_(events, eveningStart) {
   let nightPlanEnd = null;
@@ -110,3 +111,44 @@ function escapeXml_(text) {
     .replace(/'/g, '&apos;');
 }
 
+
+// --- Statusboard summary ---
+// At most this many of tomorrow's events are returned.
+const STATUSBOARD_TOMORROW_LIMIT_ = 50;
+
+// ISO 8601 in Asia/Tokyo (UTC+9 year-round, no DST), second precision:
+// "2030-01-01T09:00:00+09:00".
+export function formatJstIso_(date) {
+  const t = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`
+    + `T${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}:${pad(t.getUTCSeconds())}+09:00`;
+}
+
+// Projects normalized events ({start, title, allDay, declined,
+// excluded}) into the statusboard summary:
+//   next:     the earliest kept event starting after `now` and before
+//             `windowEnd`, or null. An event already under way is not
+//             "next".
+//   tomorrow: kept events starting in [tomorrowStart, tomorrowEnd),
+//             earliest first.
+// All-day, declined and excluded events never appear (the response
+// shape has no all-day flag, so an all-day event would read as a
+// midnight appointment). Titles are carried here on purpose: this
+// projection only ever runs behind the statusboard token check.
+export function buildStatusboardSummary_(events, now, tomorrowStart, tomorrowEnd, windowEnd) {
+  const kept = events
+    .filter((ev) => !ev.allDay && !ev.declined && !ev.excluded)
+    .sort((a, b) => (a.start - b.start) || String(a.title).localeCompare(String(b.title)));
+  const present = (ev) => ({ start: formatJstIso_(ev.start), title: ev.title || '(no title)' });
+  const next = kept.find((ev) => ev.start > now && ev.start < windowEnd) || null;
+  const tomorrow = kept
+    .filter((ev) => ev.start >= tomorrowStart && ev.start < tomorrowEnd)
+    .slice(0, STATUSBOARD_TOMORROW_LIMIT_)
+    .map(present);
+  return {
+    next: next ? present(next) : null,
+    tomorrow,
+    asOf: formatJstIso_(now),
+  };
+}
