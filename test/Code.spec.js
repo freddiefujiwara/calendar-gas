@@ -333,16 +333,42 @@ describe('statusboard summary', () => {
         { start: '2030-01-02T09:00:00+09:00', title: 'Dummy family plan' },
         { start: '2030-01-02T15:00:00+09:00', title: 'Dummy afternoon' },
       ],
+      upcoming: [
+        { start: '2030-01-01T10:00:00+09:00', title: 'Dummy meeting' },
+        { start: '2030-01-02T09:00:00+09:00', title: 'Dummy family plan' },
+        { start: '2030-01-02T15:00:00+09:00', title: 'Dummy afternoon' },
+      ],
       next: { start: '2030-01-01T10:00:00+09:00', title: 'Dummy meeting' },
       asOf: '2030-01-01T09:00:00+09:00',
     });
   });
 
-  it('returns empty today/tomorrow and next:null when nothing is coming up', () => {
+  it('returns empty today/tomorrow/upcoming and next:null when nothing is coming up', () => {
     expect(summary()).toEqual({
-      ok: true, today: [], tomorrow: [], next: null,
+      ok: true, today: [], tomorrow: [], upcoming: [], next: null,
       asOf: '2030-01-01T09:00:00+09:00',
     });
+  });
+
+  it('upcoming reaches future days beyond tomorrow, up to 30 days ahead', () => {
+    calendars['dummy-main@example.com'] = {
+      getEvents: () => [
+        makeEvent({ title: 'Dummy past', start: on('2030-01-01', '07:00'), end: on('2030-01-01', '08:00') }),
+        makeEvent({ title: 'Dummy next week', start: on('2030-01-08', '10:00'), end: on('2030-01-08', '11:00') }),
+        makeEvent({ title: 'Dummy day thirty', start: on('2030-01-31', '10:00'), end: on('2030-01-31', '11:00') }),
+        makeEvent({ title: 'Dummy day thirty-one', start: on('2030-02-01', '10:00'), end: on('2030-02-01', '11:00') }),
+      ],
+    };
+    const res = summary();
+    expect(res.today).toEqual([
+      { start: '2030-01-01T07:00:00+09:00', title: 'Dummy past' },
+    ]);
+    expect(res.tomorrow).toEqual([]);
+    expect(res.upcoming).toEqual([
+      { start: '2030-01-08T10:00:00+09:00', title: 'Dummy next week' },
+      { start: '2030-01-31T10:00:00+09:00', title: 'Dummy day thirty' },
+    ]);
+    expect(res.next).toEqual({ start: '2030-01-08T10:00:00+09:00', title: 'Dummy next week' });
   });
 
   it('skips past and already-started events when picking next', () => {
@@ -356,19 +382,19 @@ describe('statusboard summary', () => {
     expect(summary().next).toEqual({ start: '2030-01-02T09:00:00+09:00', title: 'Dummy tomorrow' });
   });
 
-  it('looks through the next 7 days for next, not beyond', () => {
+  it('looks through the next 30 days for next, not beyond', () => {
     calendars['dummy-main@example.com'] = {
       getEvents: () => [
-        makeEvent({ title: 'Dummy day eight', start: on('2030-01-09', '10:00'), end: on('2030-01-09', '11:00') }),
+        makeEvent({ title: 'Dummy day thirty-one', start: on('2030-02-01', '10:00'), end: on('2030-02-01', '11:00') }),
       ],
     };
     expect(summary().next).toBe(null);
     calendars['dummy-main@example.com'] = {
       getEvents: () => [
-        makeEvent({ title: 'Dummy day seven', start: on('2030-01-08', '10:00'), end: on('2030-01-08', '11:00') }),
+        makeEvent({ title: 'Dummy day thirty', start: on('2030-01-31', '10:00'), end: on('2030-01-31', '11:00') }),
       ],
     };
-    expect(summary().next).toEqual({ start: '2030-01-08T10:00:00+09:00', title: 'Dummy day seven' });
+    expect(summary().next).toEqual({ start: '2030-01-31T10:00:00+09:00', title: 'Dummy day thirty' });
   });
 
   it('drops declined, all-day and excluded family events', () => {
@@ -389,6 +415,9 @@ describe('statusboard summary', () => {
     const res = summary();
     expect(res.next).toEqual({ start: '2030-01-01T12:00:00+09:00', title: 'NGWORD on main' });
     expect(res.tomorrow).toEqual([]);
+    expect(res.upcoming).toEqual([
+      { start: '2030-01-01T12:00:00+09:00', title: 'NGWORD on main' },
+    ]);
   });
 
   it('bounds tomorrow to the next Asia/Tokyo calendar day', () => {
