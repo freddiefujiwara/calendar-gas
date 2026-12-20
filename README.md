@@ -52,17 +52,20 @@ GET <exec>?action=statusboard_summary&token=<STATUSBOARD_TOKEN>
 -> {"ok":true,
     "next":{"start":"2030-01-01T10:00:00+09:00","title":"..."},
     "tomorrow":[{"start":"2030-01-02T09:00:00+09:00","title":"..."}],
+    "upcoming":[{"start":"2030-01-05T10:00:00+09:00","title":"..."}],
     "asOf":"2030-01-01T08:00:00+09:00"}
 ```
 
 - For the owner's StatusBoard widget. `today` and `tomorrow` list
   the kept events starting on those Asia/Tokyo calendar days,
-  earliest first; the widget shows the upcoming ones (starting at
-  or after now) across both days, nearest first. `next` is the
-  earliest kept event starting after now, looking through the
-  next 7 days (the same horizon as the RSS feed), or `null` when
-  there is none, kept for compatibility. Timestamps are ISO 8601
-  with the `+09:00` offset.
+  earliest first (kept for compatibility). `upcoming` lists the
+  kept events starting at or after now, looking through the next
+  30 days, nearest first; that is what the widget draws, so its
+  event lines fill with future plans even when today and tomorrow
+  are empty. `next` is the earliest kept event starting after
+  now within the same 30-day horizon, or `null` when there is
+  none, kept for compatibility. Timestamps are ISO 8601 with
+  the `+09:00` offset.
 - The response carries event titles, so it has its own
   `STATUSBOARD_TOKEN`, separate from `API_TOKEN` and `RSS_TOKEN`,
   and refuses every request while the property is unset or the token

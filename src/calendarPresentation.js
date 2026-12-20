@@ -113,8 +113,10 @@ function escapeXml_(text) {
 
 
 // --- Statusboard summary ---
-// At most this many events per day (today / tomorrow) are returned.
+// At most this many events per day (today / tomorrow), and at
+// most this many upcoming events in total, are returned.
 const STATUSBOARD_DAY_LIMIT_ = 50;
+const STATUSBOARD_UPCOMING_LIMIT_ = 50;
 
 // ISO 8601 in Asia/Tokyo (UTC+9 year-round, no DST), second precision:
 // "2030-01-01T09:00:00+09:00".
@@ -132,6 +134,10 @@ export function formatJstIso_(date) {
 //             widget filters to upcoming ones at display time).
 //   tomorrow: kept events starting in [tomorrowStart, tomorrowEnd),
 //             earliest first.
+//   upcoming: kept events starting at or after `now` and before
+//             `windowEnd`, earliest first. This is what the widget
+//             draws, so future days beyond tomorrow still fill its
+//             event lines (owner's request 2026-12-20).
 //   next:     the earliest kept event starting after `now` and before
 //             `windowEnd`, or null. An event already under way is not
 //             "next". Kept for compatibility.
@@ -152,6 +158,10 @@ export function buildStatusboardSummary_(events, now, todayStart, tomorrowStart,
   return {
     today: inWindow(todayStart, tomorrowStart),
     tomorrow: inWindow(tomorrowStart, tomorrowEnd),
+    upcoming: kept
+      .filter((ev) => ev.start >= now && ev.start < windowEnd)
+      .slice(0, STATUSBOARD_UPCOMING_LIMIT_)
+      .map(present),
     next: next ? present(next) : null,
     asOf: formatJstIso_(now),
   };

@@ -51,14 +51,18 @@ export { buildRss_, buildStatusboardSummary_, formatJstIso_, summarizeEvents_ };
  *     -> {"ok":true,
  *         "today":[{"start":"2030-01-01T10:00:00+09:00","title":"..."}],
  *         "tomorrow":[{"start":"...","title":"..."}],
+ *         "upcoming":[{"start":"...","title":"..."}],
  *         "next":{"start":"...","title":"..."} | null,
  *         "asOf":"2030-01-01T09:00:00+09:00"}
  * "today" and "tomorrow" list the kept events starting on those
- * Asia/Tokyo calendar days, earliest first; the widget shows the
- * upcoming ones (starting at or after now) across both days,
- * nearest first. "next" is the earliest kept event starting after
- * now, looking through the next 7 days (the same horizon as the
- * RSS feed), kept for compatibility. Timestamps are ISO 8601 with
+ * Asia/Tokyo calendar days, earliest first (kept for
+ * compatibility). "upcoming" lists the kept events starting at
+ * or after now, looking through the next 30 days, nearest first;
+ * that is what the widget draws, so its event lines fill with
+ * future plans even when today and tomorrow are empty (owner's
+ * request 2026-12-20). "next" is the earliest kept event
+ * starting after now within the same 30-day horizon, kept for
+ * compatibility. Timestamps are ISO 8601 with
  * the +09:00 offset.
  * Like the feed, this response carries event titles, so it has its
  * own STATUSBOARD_TOKEN, separate from API_TOKEN and RSS_TOKEN, and
@@ -232,9 +236,11 @@ function serveRss_(params) {
 
 // --- Statusboard summary ---
 // "today"/"tomorrow" are the current and next Asia/Tokyo calendar
-// days; "next" looks through the next 7 days, the same horizon as
-// the RSS feed.
-const STATUSBOARD_DAYS_AHEAD_ = 7;
+// days; "upcoming" (and "next") look through the next 30 days,
+// so the widget's event lines fill with future plans instead of
+// stopping at tomorrow (owner's request 2026-12-20). The RSS
+// feed keeps its own 7-day horizon above.
+const STATUSBOARD_DAYS_AHEAD_ = 30;
 // Serves action=statusboard_summary. The token check comes first and
 // fails closed: an unset STATUSBOARD_TOKEN refuses every request,
 // and any failure answers {"ok":false} and nothing else — never a
